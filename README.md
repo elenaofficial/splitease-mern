@@ -40,7 +40,7 @@ SplitEase is a full-stack **MongoDB · Express · React · Node.js** app for sha
 - **Backend:** Node.js 20+, Express 5 (native async error handling), Mongoose 8 and zod 3.
 - **Database:** MongoDB. For a zero-setup demo it can also run on `mongodb-memory-server`.
 - **Testing:** Vitest with Supertest. API tests run against a real in-memory MongoDB; the client uses Vitest with jsdom.
-- **Tooling:** npm scripts and `concurrently`. Code0 (VS Code extension) is the AI assistant; see [AI development experience](#ai-development-experience-code0).
+- **Tooling:** npm scripts and `concurrently`. AI assistants: Claude Code (built the app) and the Code0 VS Code extension (two review and feature tasks); see [AI development experience](#ai-development-experience-code0).
 
 ## Architecture
 
@@ -131,6 +131,7 @@ All endpoints are under `/api`. Errors always have the shape `{ "error": { "mess
 | GET | `/groups/:id/expenses` | `getGroupExpenses` | `?page=&limit=` |
 | GET | `/groups/:id/balances` | | net per member and suggested payments |
 | GET | `/groups/:id/payment-graph` | `getGroupPaymentGraph` | simplified payments |
+| GET | `/groups/:id/summary` | | total spend, expense count and top payer (generated with Code0) |
 | GET | `/groups/:id/settlements` | | |
 | POST | `/expenses` | `addExpense` | |
 | GET | `/expenses/:id` | `getExpense` | |
@@ -195,9 +196,9 @@ To create a production build of the client: `npm run build` (output goes to `cli
 npm test            # server (unit + API integration) and client tests
 ```
 
-- **Server: 37 tests.**
+- **Server: 40 tests.**
   - *Unit tests* cover every split type and its rounding, invalid splits, ledger netting, pairwise balances, and debt simplification (chain collapsing, at most n−1 payments, net balances preserved).
-  - *Integration tests* send real HTTP requests to a real (in-memory) MongoDB. They cover validation (400), unknown or malformed ids (400/404), duplicate emails (409), malformed JSON, group membership rules, balances after expenses and payments, payment-graph simplification, optimistic-locking conflicts (409), settling, notifications (the actor is excluded), and the friend-filtered expense list.
+  - *Integration tests* send real HTTP requests to a real (in-memory) MongoDB. They cover validation (400), unknown or malformed ids (400/404), duplicate emails (409), malformed JSON, group membership rules, balances after expenses and payments, payment-graph simplification, optimistic-locking conflicts (409), settling, notifications (the actor is excluded), the friend-filtered expense list, currency rejection, partial payments and overpayments, and the group summary.
 - **Client: 7 tests** for money parsing and formatting and for the split preview.
 - **Manual end-to-end check in the browser:** the dashboard totals were checked by hand against the seed data. I then added an exact-split expense (the form blocked a mismatched split), recorded a suggested payment, checked the notifications as another user, and edited an expense to a percentage split.
 
@@ -208,7 +209,8 @@ Bug found and fixed during testing: on the expense form, clicking empty space in
 ## Known limitations
 
 - **No authentication or authorization.** The article scopes auth out. Anyone can act as any user (via `X-User-Id`) and edit or delete any expense. A real deployment would add JWT/OAuth and check that the caller is involved in an expense.
-- **One currency per deployment.** There is no currency conversion.
+- **One currency per deployment.** There is no currency conversion, and the API rejects any other currency with a 400.
+- **Payments aren't linked to expenses.** "Mark settled" removes an expense's debts, and "Settle up" records a payment between two people. Doing both for the same money cancels it twice. The UI warns about this before marking an expense settled.
 - **In-app notifications only.** There is no email or push, and the UI refreshes them on navigation or after an action rather than through websockets.
 - **Balances are computed when read.** This is O(number of expenses) per request: fine for friend groups, but at large scale it would need cached or materialized balances updated by events (the article also mentions caching).
 - **Hard deletes and no activity log.** The article treats an activity log as out of scope. Deleting an expense or payment removes it permanently.
@@ -217,14 +219,13 @@ Bug found and fixed during testing: on the expense form, clicking empty space in
 
 ## AI development experience (Code0)
 
-> ✍️ **To be completed by the author.** This section must describe your own use of the [Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) on this codebase. Below are suggested activities that fit this project. Replace each placeholder with what you actually asked Code0, how it helped, what you verified yourself, and the outcome.
+**Tools:** most of SplitEase was built with an AI coding assistant (Claude Code). The [Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) (v2.3.2, Code-Zero agent, OpenRouter "Auto (free)" model) was then used on the finished codebase for the two tasks below. Neither assistant's output was accepted without checking. Every claim was tested against the code, and every change was run through the test suite.
 
-**How I used Code0:** _<one or two paragraphs on your overall workflow, e.g. which tasks you gave Code0, how you reviewed its output, and where it helped or fell short>_
+**How Code0 was used:** each task was given to Code0 as a prompt in VS Code. Code0 explored the repository by itself (reading files, searching, running commands) and then answered or edited code. Its output was reviewed in three ways: comparing its claims with the source, writing tests that reproduce or disprove them, and keeping only what held up.
 
-| # | Task | How Code0 helped | What I verified independently | Outcome |
+**Why only two tasks:** Code0's free OpenRouter tier allows 50 model requests a day. A single agent task with tools used about 20–40 requests, so the two tasks below used up the day's quota (47 of 50). More tasks can be added once the quota resets.
+
+| # | Task | How Code0 helped | What was verified independently | Outcome |
 | --- | --- | --- | --- | --- |
-| 1 | _Understanding the codebase, e.g. "explain how balances are computed from expenses and settlements" (`server/src/services/ledger.js`)_ | _…_ | _…_ | _…_ |
-| 2 | _API creation or refactoring, e.g. the expense routes and zod validators_ | _…_ | _e.g. ran `npm test`, tried requests_ | _…_ |
-| 3 | _Database integration, e.g. Mongoose schemas, indexes, the optimistic-locking update_ | _…_ | _…_ | _…_ |
-| 4 | _Debugging, e.g. the participant-row checkbox bug or the Windows `mongodb-memory-server` path issue_ | _…_ | _…_ | _…_ |
-| 5 | _Testing, e.g. generating extra integration tests for settlements_ | _…_ | _…_ | _…_ |
+| 1 | **Understanding the code and auditing the balance logic.** Prompt: *"Explain how `ledger.js` and `balanceService.js` turn expenses and settlements into per-user balances. Are there any edge cases where balances could be wrong?"* | Code0 read the services, models and controllers itself (21 tool calls) and gave a correct account of the debt-edge model: who owes whom from each expense split, reversed edges for payments, netting, the pairwise view and the two-heap simplification. While reasoning, it noticed that the ledger ignores each record's `currency`. | Each claim was checked against the code and with tests. **Confirmed:** a request with `currency: "USD"` was accepted (201), and the amount would have been added to INR balances. **Refuted:** "deleted users" (there's no endpoint that deletes users), "payments are all-or-nothing" (a new test shows partial payments and overpayments work), and "settlements are created in balanceService" (they're in `settlementController`). **Reframed:** Code0 called the double-counting risk a race condition. A probe test showed it happens one step after another: recording a payment and then marking the same expense settled cancels the debt twice (balance 0 → −₹5). | Added `server/src/utils/currency.js`, so expenses and payments in any other currency now get a 400. Added 2 integration tests (currency rejection; partial payments and overpayments). Added a confirmation warning to "Mark settled" and documented the double-count as a known limitation. |
+| 2 | **API creation.** Prompt: *"Add a `GET /api/groups/:id/summary` endpoint that returns total group spend, number of expenses, and the top payer. Follow the existing route → validate → controller pattern."* | Code0 read the router, controllers, `validate` middleware and zod schemas, then followed the existing conventions: it reused the `byId` validator, `findGroupOr404` and `.lean()` queries, and put the handler in `groupController.js`. It handled an empty group (`topPayer: null`) and a missing payer ("Unknown user", as `balanceService` does). It ran `npm test` afterwards. | **Its edit tool failed 7 times** with "old_string was not found", probably because Git on Windows had checked the files out with CRLF line endings. It fell back to rewriting the whole 182-line controller. The rewrite was compared with the original: only the import line and the new function differ. **It wrote no tests for the endpoint**, and its "all 37 tests pass" referred only to the tests that already existed. **It worked in a separate clone of the repo**, so its change had to be applied to this project. **Review notes:** it loads every group expense into memory and runs a separate `countDocuments` query (a MongoDB `$group` aggregation would do both in one query), and when two payers tie, the first one found wins. Both are acceptable for group-sized data. | The endpoint was kept as Code0 generated it, and a test was added for it: an empty group, totals across three expenses, the top payer, a non-group expense correctly left out, and 404 for an unknown group. All 40 server tests pass. |

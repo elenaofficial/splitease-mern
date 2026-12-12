@@ -1,4 +1,4 @@
-import { config } from '../config/env.js';
+import { resolveCurrency } from '../utils/currency.js';
 import { Expense, Group } from '../models/index.js';
 import { ensureMembers, ensureUsersExist } from '../services/lookups.js';
 import { involvedUsers, notify } from '../services/notificationService.js';
@@ -23,7 +23,7 @@ async function buildExpense(body) {
   return {
     title: body.title,
     amount: body.amount,
-    currency: body.currency ?? config.currency,
+    currency: resolveCurrency(body.currency),
     paidBy: body.paidBy,
     splitType: body.splitType,
     splits: computeSplits(body.amount, body.splitType, body.participants),

@@ -1,4 +1,4 @@
-import { config } from '../config/env.js';
+import { resolveCurrency } from '../utils/currency.js';
 import { Group, Settlement } from '../models/index.js';
 import { ensureMembers, ensureUsersExist } from '../services/lookups.js';
 import { notify } from '../services/notificationService.js';
@@ -21,7 +21,7 @@ export async function createSettlement(req, res) {
     from,
     to,
     amount,
-    currency: currency ?? config.currency,
+    currency: resolveCurrency(currency),
     group: group ?? null,
     note,
     date: date ?? new Date(),

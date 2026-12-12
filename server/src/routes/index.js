@@ -42,6 +42,7 @@ api.get('/groups/:id/expenses', validate({ ...byId, query: s.pagination }), grou
 api.get('/groups/:id/settlements', validate(byId), groups.getGroupSettlements);
 api.get('/groups/:id/balances', validate(byId), groups.getBalances);
 api.get('/groups/:id/payment-graph', validate(byId), groups.getPaymentGraph);
+api.get('/groups/:id/summary', validate(byId), groups.getGroupSummary);
 
 // Expenses
 api.post('/expenses', validate({ body: s.expenseBody }), expenses.createExpense);

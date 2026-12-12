@@ -1,4 +1,4 @@
-import { Expense, Group, Settlement } from '../models/index.js';
+import { Expense, Group, Settlement, User } from '../models/index.js';
 import { getGroupBalances, getMemberGroupBalance } from '../services/balanceService.js';
 import { ensureUsersExist, findGroupOr404, findUserOr404 } from '../services/lookups.js';
 import { notify } from '../services/notificationService.js';
@@ -134,4 +134,48 @@ export async function getPaymentGraph(req, res) {
   const group = await findGroupOr404(req.valid.params.id);
   const { payments } = await getGroupBalances(group);
   res.json({ nodes: uniqueIds(payments.flatMap((p) => [p.from.id, p.to.id])), payments });
+}
+
+/** Group summary: total spend, number of expenses, and top payer by amount paid. */
+export async function getGroupSummary(req, res) {
+  const { id } = req.valid.params;
+  await findGroupOr404(id);
+
+  // Total spend and expense count
+  const [expenses, totalExpenses] = await Promise.all([
+    Expense.find({ group: id }).select('amount paidBy').lean(),
+    Expense.countDocuments({ group: id }),
+  ]);
+
+  const totalSpend = expenses.reduce((sum, e) => sum + e.amount, 0);
+
+  // Top payer by total amount paid
+  const payerTotals = expenses.reduce((acc, e) => {
+    const payerId = String(e.paidBy);
+    acc[payerId] = (acc[payerId] || 0) + e.amount;
+    return acc;
+  }, {});
+
+  let topPayer = null;
+  let topPayerAmount = 0;
+  for (const [payerId, amount] of Object.entries(payerTotals)) {
+    if (amount > topPayerAmount) {
+      topPayerAmount = amount;
+      topPayer = payerId;
+    }
+  }
+
+  // Look up payer name if we have one
+  let topPayerInfo = null;
+  if (topPayer) {
+    const user = await User.findById(topPayer).select('name email').lean();
+    topPayerInfo = user ? { id: topPayer, name: user.name, email: user.email } : { id: topPayer, name: 'Unknown user' };
+  }
+
+  res.json({
+    totalSpend,
+    totalExpenses,
+    topPayer: topPayerInfo,
+    topPayerAmount,
+  });
 }

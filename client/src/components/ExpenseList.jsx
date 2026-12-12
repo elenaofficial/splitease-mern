@@ -138,7 +138,14 @@ function ExpenseDetail({ expense, groups, fixedGroup, onClose }) {
               type="button"
               className="btn"
               disabled={busy}
-              onClick={() => run(() => api.settleExpense(expense.id), 'Expense marked as settled')}
+              onClick={() =>
+                // Payments aren't linked to expenses, so settling an expense whose shares were
+                // also recorded via "Settle up" would cancel the same debt twice.
+                window.confirm(
+                  'Mark every share of this expense as paid?\n\nOnly do this if the shares were paid outside SplitEase. ' +
+                    'If you already recorded these payments with "Settle up", this would count them twice.',
+                ) && run(() => api.settleExpense(expense.id), 'Expense marked as settled')
+              }
             >
               Mark settled
             </button>
