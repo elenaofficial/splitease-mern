@@ -1,0 +1,17 @@
+{
+  "name": "splitease",
+  "private": true,
+  "version": "1.0.0",
+  "description": "SplitEase – a MERN expense-sharing app inspired by Splitwise",
+  "scripts": {
+    "install:all": "npm install && npm install --prefix server && npm install --prefix client",
+    "dev": "concurrently -n api,web -c green,cyan \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
+    "dev:memory": "concurrently -n api,web -c green,cyan \"npm run dev:memory --prefix server\" \"npm run dev --prefix client\"",
+    "seed": "npm run seed --prefix server",
+    "test": "npm test --prefix server && npm test --prefix client",
+    "build": "npm run build --prefix client"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}
